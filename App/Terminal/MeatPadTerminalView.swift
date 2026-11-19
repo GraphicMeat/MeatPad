@@ -28,17 +28,19 @@ final class MeatPadTerminalView: LocalProcessTerminalView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    private var scrollMonitor: Any?
+    /// Scroll-wheel and key-down events, taken ahead of SwiftTerm's own handlers.
+    private var eventMonitor: Any?
     private var scroll = TerminalScrollAccumulator()
 
-    deinit { if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) } }
+    deinit { if let eventMonitor { NSEvent.removeMonitor(eventMonitor) } }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor); self.scrollMonitor = nil }
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor); self.eventMonitor = nil }
         if window != nil {
-            scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                self?.handleScroll(event) ?? event
+            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+                guard let self else { return event }
+                return event.type == .keyDown ? self.handleKeyDown(event) : self.handleScroll(event)
             }
         }
         // Never inside AppKit's mount (or the SwiftUI pass that triggered it): one turn later.
@@ -105,19 +107,21 @@ final class MeatPadTerminalView: LocalProcessTerminalView {
     }
 
     /// ⇧⏎ sends ESC + CR (a soft newline, as in VS Code) instead of the bare CR SwiftTerm maps it
-    /// to. SwiftTerm's `keyDown` is not open for override, but AppKit offers every key-down to
-    /// `performKeyEquivalent` first; only the focused terminal takes it.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    /// to. SwiftTerm's `keyDown` is not open for override, and `performKeyEquivalent` is no way in
+    /// either: AppKit hands a ⇧-only key-down straight to the first responder's `keyDown` without
+    /// offering it as a key equivalent. So the monitor takes it, for the focused terminal only,
+    /// and never while an input method is composing (there ⏎ belongs to the composition).
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
         let flags = event.modifierFlags
-        guard window?.firstResponder === self,
+        guard let window, event.window === window, window.firstResponder === self, !hasMarkedText(),
               TerminalSoftNewline.matches(
                   keyCode: event.keyCode,
                   shift: flags.contains(.shift),
                   otherModifiers: !flags.isDisjoint(with: [.control, .option, .command])
               )
-        else { return super.performKeyEquivalent(with: event) }
+        else { return event }
         send(TerminalSoftNewline.sequence)
-        return true
+        return nil
     }
 
     /// Every keystroke the terminal wants to send to the process passes through here

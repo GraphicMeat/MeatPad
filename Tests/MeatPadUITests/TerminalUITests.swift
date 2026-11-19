@@ -183,14 +183,14 @@ final class TerminalUITests: TerminalUITestCase {
     func testShiftReturnSendsEscapeCarriageReturn() throws {
         showTerminalAndWaitForShell()
         run("cat -v")
-        eventually("cat never started") { self.terminalText.contains("cat -v") }
-
-        app.typeKey(.return, modifierFlags: [])
-        Thread.sleep(forTimeInterval: 0.5)
+        // A line typed at cat shows twice: the terminal's echo and cat's copy. Twice means cat is
+        // reading, and that the plain ⏎ ending the line has been through.
+        run("mp_ready")
+        eventuallyInTerminal("cat never echoed a line back") { $0.components(separatedBy: "mp_ready").count > 2 }
         XCTAssertFalse(terminalText.contains("^["), "plain ⏎ produced an escape")
 
         app.typeKey(.return, modifierFlags: .shift)
-        eventually("⇧⏎ did not send ESC + CR") { self.terminalText.contains("^[") }
+        eventuallyInTerminal("⇧⏎ did not send ESC + CR") { $0.contains("^[") }
         app.typeKey("c", modifierFlags: .control)
     }
 
