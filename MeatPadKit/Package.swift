@@ -9,7 +9,11 @@ let package = Package(
         .library(name: "FinderMenuKit", targets: ["FinderMenuKit"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", from: "0.25.0"),
+        // Pinned by revision: upstream deleted the 0.25.0 tag this used to resolve to (its newest
+        // tag is now 0.10.0, 14 commits later), so `from: "0.25.0"` fails on a clean machine.
+        // This is the commit 0.25.0 pointed at, the one every release through 0.32.0 was built
+        // with. Move back to a version requirement once a tagged release has been vetted.
+        .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", from: "0.24.8"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", from: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", from: "0.23.2"),
